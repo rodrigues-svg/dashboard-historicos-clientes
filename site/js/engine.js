@@ -18,6 +18,7 @@
       this.dev = Float64Array.from(r.dev, (v) => v / 100);
       this.liq = Float64Array.from(r.liq, (v) => v / 100);
       this.qtd = Int32Array.from(r.qtd);
+      this.qv = r.qv ? Int32Array.from(r.qv) : null;             // unidades implantadas (se o relatório trouxer)
       this.nCli = p.cli.length;
       this.nProd = p.prod.length;
       this.nRca = p.rca.length;

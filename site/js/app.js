@@ -318,7 +318,7 @@
     commit();
     const ctx = { p, eng: S.eng, token: TOKEN };
     const comTend = NV.trend.init(ctx), comEstoque = NV.stock.init(ctx), comAval = NV.aval.init(ctx), comVal = NV.val.init(ctx);
-    NV.painel.init(ctx); NV.extras.init(ctx); NV.plan.init(ctx);
+    NV.painel.init(ctx); NV.extras.init(ctx); NV.plan.init(ctx); NV.unid.init(ctx);
     $("#app-nav").hidden = false;
     /* tela inicial: um botão para cada função disponível (sem funções extras, abre direto em Clientes) */
     $("#hub-title").textContent = "Olá, " + u.nome.split(" ")[0] + "!";
@@ -347,6 +347,7 @@
     if (v === "mes" || v === "oport" || v === "prod") NV.painel.mostrar(v);
     if (v === "visao" || v === "conq") NV.extras.mostrar(v);
     if (v === "plan") NV.plan.mostrar();
+    if (v === "unid") NV.unid.mostrar();
   }
 
   function renderFooter() {

@@ -554,6 +554,10 @@ def preparar(df):
     d["dev"] = cents("Devolução - Valor")
     d["liq"] = cents("Faturamento - Valor Líquido")
     d["qtd"] = df["Faturamento - Quantidade de Itens Líquida"].fillna(0).round().astype("int64")
+    # opcional: quantidade da venda (implantada), se o relatório passar a trazer a coluna (ex.: "Venda - Quantidade ...")
+    col_qv = next((c for c in df.columns if "venda" in str(c).lower() and "quantidade" in str(c).lower()), None)
+    if col_qv is not None:
+        d["qv"] = pd.to_numeric(df[col_qv], errors="coerce").fillna(0).round().astype("int64")
 
     novos = sorted(set(d.rca_cod) - set(RCAS))
     for cod in novos:
@@ -604,6 +608,8 @@ def montar_payload(d, u, meta, registro, usuarios, dia=None, validades=None, met
         "ym": s.ym.astype(int).tolist(),
         "venda": s.venda.tolist(), "dev": s.dev.tolist(), "liq": s.liq.tolist(), "qtd": s.qtd.tolist(),
     }
+    if "qv" in s.columns:
+        linhas["qv"] = s.qv.tolist()
     payload = {
         "v": 1,
         "meta": {**meta, "linhas": int(len(s)), "ymMin": int(s.ym.min()), "ymMax": int(s.ym.max())},

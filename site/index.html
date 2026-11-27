@@ -122,6 +122,7 @@
     <button type="button" data-view="miss"><svg><use href="#i-cart"/></svg><span>Não compraram</span></button>
     <button type="button" data-view="oport"><svg><use href="#i-trend"/></svg><span>Oportunidades</span></button>
     <button type="button" data-view="prod"><svg><use href="#i-search"/></svg><span>Produtos</span></button>
+    <button type="button" data-view="unid"><svg><use href="#i-box"/></svg><span>Unidades vendidas</span></button>
     <button type="button" data-view="visao"><svg><use href="#i-file"/></svg><span>Visão do cliente</span></button>
     <button type="button" data-view="conq"><svg><use href="#i-star"/></svg><span>Conquistas</span></button>
     <button type="button" data-view="trend"><svg><use href="#i-trend"/></svg><span>Tendências</span><i class="dot" id="trend-dot" hidden></i></button>
@@ -154,6 +155,8 @@
           <b>Oportunidades</b><small>Famílias que caíram ou cresceram no ano e os clientes com as maiores quedas.</small></button>
         <button type="button" class="hub-tile" data-go-view="prod"><span class="hub-ic"><svg><use href="#i-search"/></svg></span>
           <b>Produtos</b><small>Busque um produto e veja quem comprou e quando.</small></button>
+        <button type="button" class="hub-tile" data-go-view="unid"><span class="hub-ic"><svg><use href="#i-box"/></svg></span>
+          <b>Unidades vendidas</b><small>Unidades por produto, vendedor e supervisor, mês a mês, com faturado e implantado.</small></button>
         <button type="button" class="hub-tile" data-go-view="visao"><span class="hub-ic"><svg><use href="#i-file"/></svg></span>
           <b>Visão do cliente</b><small>Modo apresentação: o que o cliente comprou em 12 meses e o que mais pode trabalhar.</small></button>
         <button type="button" class="hub-tile" data-go-view="conq"><span class="hub-ic"><svg><use href="#i-star"/></svg></span>
@@ -211,6 +214,7 @@
   <main class="content" id="view-mes" data-view="mes" hidden><section id="mes-card" class="card"></section></main>
   <main class="content" id="view-oport" data-view="oport" hidden><section id="oport-card" class="card"></section></main>
   <main class="content" id="view-prod" data-view="prod" hidden><section id="prod-card" class="card"></section></main>
+  <main class="content" id="view-unid" data-view="unid" hidden><section id="unid-card" class="card"></section></main>
 
   <main class="content" id="view-visao" data-view="visao" hidden><section id="visao-card" class="card"></section></main>
   <main class="content" id="view-conq" data-view="conq" hidden><section id="conq-card" class="card"></section></main>
@@ -457,6 +461,7 @@
 <script src="js/avaliacao.js" defer></script>
 <script src="js/validades.js" defer></script>
 <script src="js/painel.js" defer></script>
+<script src="js/unidades.js" defer></script>
 <script src="js/conquistas.js" defer></script>
 <script src="js/planejamento.js" defer></script>
 <script src="js/app.js" defer></script>
