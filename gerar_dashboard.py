@@ -507,6 +507,59 @@ def obter_metas(cfg, token_path, verificar_remetente=True):
     return {"ym": ym, "rca": metas}
 
 
+def obter_unidades(cfg, token_path, d, verificar_remetente=True):
+    """Opcional (bloco 'gmail_unidades'): relatório analítico com 'Venda - Quantidade de Itens' (unidades implantadas).
+    Junta a quantidade da venda em d["qv"] pela chave RCA + cliente + produto + mês; o que não casar com o cliente
+    vai para a 1ª linha do mesmo RCA + produto + mês. Devolve o 1º mês coberto (ym) ou None."""
+    if not cfg.get("gmail_unidades"):
+        return None
+    caminho = None
+    try:
+        caminho, _ = baixar_do_gmail(cfg, token_path, verificar_remetente, bloco="gmail_unidades")
+        with pd.ExcelFile(caminho) as xls:
+            u = pd.read_excel(xls, sheet_name=0)
+    except (SystemExit, Exception) as e:
+        print(f"::warning::Unidades implantadas indisponíveis ({e}).")
+        return None
+    finally:
+        if caminho is not None:
+            Path(caminho).unlink(missing_ok=True)
+    u.columns = [sem_acento(c).strip() for c in u.columns]
+    col = next((c for c in u.columns if c.lower().startswith("venda") and "quantidade" in c.lower()), None)
+    if col is None:
+        print("::warning::Relatório de unidades sem a coluna de quantidade da venda.")
+        return None
+    mes = u["Mes"].astype(str).str.strip().str.lower().map(MESES)
+    x = pd.DataFrame({
+        "rca_cod": pd.to_numeric(u["Descricao RCA"].astype(str).str.extract(r"^\s*(\d+)")[0], errors="coerce"),
+        "cliU": u["Cliente"].astype(str).str.strip().str.upper(),
+        "produto": u["Produto"].astype(str).str.strip(),
+        "ym": pd.to_numeric(u["Ano"], errors="coerce") * 12 + mes - 1,
+        "qv": pd.to_numeric(u[col], errors="coerce").fillna(0),
+    }).dropna(subset=["rca_cod", "ym"])
+    x["rca_cod"] = x.rca_cod.astype("int64"); x["ym"] = x.ym.astype("int64")
+    x = x.groupby(["rca_cod", "cliU", "produto", "ym"], as_index=False)["qv"].sum()
+    x = x[x.qv != 0]
+    d["qv"] = 0
+    chave = ["rca_cod", "cliU", "produto", "ym"]
+    d["cliU"] = d.cli_nome.str.upper()
+    alvo = d.reset_index()[["index"] + chave].drop_duplicates(chave)
+    j = x.merge(alvo, on=chave, how="left")
+    ok = j["index"].notna()
+    d.loc[j.loc[ok, "index"].astype("int64").to_numpy(), "qv"] += j.loc[ok, "qv"].to_numpy()
+    resto = j.loc[~ok, ["rca_cod", "produto", "ym", "qv"]].groupby(["rca_cod", "produto", "ym"], as_index=False)["qv"].sum()
+    alvo2 = d.reset_index()[["index", "rca_cod", "produto", "ym"]].drop_duplicates(["rca_cod", "produto", "ym"])
+    j2 = resto.merge(alvo2, on=["rca_cod", "produto", "ym"], how="left")
+    ok2 = j2["index"].notna()
+    d.loc[j2.loc[ok2, "index"].astype("int64").to_numpy(), "qv"] += j2.loc[ok2, "qv"].to_numpy()
+    d.drop(columns="cliU", inplace=True)
+    d["qv"] = d.qv.round().astype("int64")
+    perdido = j2.loc[~ok2, "qv"].sum()
+    print(f"  Unidades implantadas: {int(x.qv.sum()):,} un. | {int(ok.sum()):,} de {len(x):,} linhas casaram pelo cliente"
+          f" | {int(ok2.sum())} pelo produto/mês | {int(perdido)} un. sem linha no analítico".replace(",", "."))
+    return int(x.ym.min())
+
+
 def normalizar_fornecedor(bruto):
     s = re.sub(r"^\s*\d+\s*-\s*", "", str(bruto)).replace("*", "").strip().upper()
     if "PRIMORE" in s:
@@ -1027,7 +1080,10 @@ def main():
                               verificar_remetente=not args.sem_verificar_remetente)
     validades = obter_validades(cfg, args.token_path, verificar_remetente=not args.sem_verificar_remetente) if args.gmail else None
     metas = obter_metas(cfg, args.token_path, verificar_remetente=not args.sem_verificar_remetente) if args.gmail else None
+    qv_de = obter_unidades(cfg, args.token_path, d, verificar_remetente=not args.sem_verificar_remetente) if args.gmail else None
     meta = {"geradoEm": agora().isoformat(timespec="seconds"), "fonte": meta_fonte}
+    if qv_de is not None:
+        meta["qvDe"] = qv_de                                  # 1º mês com unidades implantadas
     print("Gerando dados criptografados por usuário ...")
     preparar_assets()
     if args.ci:

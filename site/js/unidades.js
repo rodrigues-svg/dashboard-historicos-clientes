@@ -1,7 +1,7 @@
 /* Unidades vendidas: quantas unidades saíram por produto, vendedor ou supervisor, mês a mês no ano ou num mês só,
    com o faturado (valor líquido) e o implantado (venda) em R$. Usa os filtros comuns de supervisor/RCA/laboratório.
    Unidades = "Faturamento - Quantidade de Itens Líquida" do analítico (já descontadas as devoluções). Se o relatório
-   passar a trazer a quantidade da venda (implantada), ela vem em rows.qv e aparece numa coluna própria. */
+   Unidades implantadas (rows.qv) = "Venda - Quantidade de Itens" do relatório "Analítico todos laboratórios" (gmail_unidades). */
 (function () {
   const NV = window.NV;
   const { h, $, fmt } = NV;
@@ -32,7 +32,9 @@
       let o = grupos.get(k); if (!o) grupos.set(k, (o = novo()));
       soma(o, m, i); soma(tot, m, i);
     }
-    return { grupos, tot, temQv: !!qv };
+    /* unidades implantadas só existem a partir do 1º mês coberto pelo relatório de unidades (meta.qvDe) */
+    const de = p.meta && p.meta.qvDe, fimPer = U.mes >= 0 ? y0 + U.mes : y0 + 11;
+    return { grupos, tot, temQv: !!qv && (de == null || fimPer >= de) };
   }
 
   const somaM = (arr) => (U.mes >= 0 ? arr[U.mes] : arr.reduce((a, b) => a + b, 0));
@@ -141,7 +143,7 @@
         ls.length > LIM ? h("p", { class: "note" }, `Mostrando os ${LIM} primeiros de ${fmt.int(ls.length)}; use o filtro de produto ou baixe a planilha para ver todos.`) : null,
         h("p", { class: "note" }, "Unidades faturadas = quantidade faturada no mês, já descontadas as devoluções (relatório analítico). " +
           "R$ faturado = valor líquido; R$ implantado = venda transmitida (imputada) no mês. Bonificadas = unidades com valor R$ 0. " +
-          (r.temQv ? "Unidades implantadas = quantidade da venda transmitida." : "A quantidade de unidades implantadas ainda não vem no relatório analítico; quando vier, aparece aqui numa coluna própria.") +
+          (r.temQv ? "Unidades implantadas = quantidade da venda transmitida." : "Unidades implantadas não disponíveis para este período.") +
           (e.ymMax % 12 === U.mes && U.ano === Math.floor(e.ymMax / 12) ? " Mês em andamento: dados até a última atualização." : ""))));
   }
 
