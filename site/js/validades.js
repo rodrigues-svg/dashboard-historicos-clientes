@@ -23,14 +23,11 @@
     return [...m.values()].sort((a, b) => b.ult - a.ult || b.qtd - a.qtd).slice(0, 15);
   }
 
-  function render() {
-    const box = $("#val-card"), val = V.ctx.p.validades, p = V.ctx.p;
-    const labs = [...new Set(val.itens.map((x) => x.f))].sort();
+  /* linhas da tabela; a busca só troca o corpo da tabela, sem recriar o campo (o cursor não volta para o início) */
+  function linhasTabela() {
+    const val = V.ctx.p.validades, p = V.ctx.p;
     const q = NV.norm(V.q);
     const lista = val.itens.filter((x) => (!V.lab || x.f === V.lab) && (!q || NV.norm(x.p).includes(q)) && (!V.prazo || dias(x.l[0][0]) <= V.prazo));
-    const busca = h("input", { type: "search", placeholder: "Buscar produto", value: V.q, "aria-label": "Buscar produto" });
-    busca.addEventListener("input", NV.debounce(() => { V.q = busca.value; render(); $("#val-card input[type=search]").focus(); }, 200));
-    const chip = (rot, ativo, fn) => h("button", { type: "button", class: "chipf", "aria-pressed": String(ativo), onclick: fn }, rot);
     const linhas = [];
     for (const x of lista) {
       const d = dias(x.l[0][0]), total = x.l.reduce((s, l) => s + l[1], 0);
@@ -46,6 +43,16 @@
             : h("p", { class: "muted" }, "Nenhum cliente da sua carteira comprou este produto nos últimos 12 meses."))));
       }
     }
+    return linhas.length ? linhas : [h("tr", {}, h("td", { colspan: "4", class: "muted" }, "Nenhum produto com esse filtro."))];
+  }
+
+  function render() {
+    const box = $("#val-card"), val = V.ctx.p.validades;
+    const labs = [...new Set(val.itens.map((x) => x.f))].sort();
+    const busca = h("input", { type: "search", placeholder: "Buscar produto", value: V.q, "aria-label": "Buscar produto" });
+    const corpo = h("tbody", {}, linhasTabela());
+    busca.addEventListener("input", NV.debounce(() => { V.q = busca.value; corpo.replaceChildren(...linhasTabela()); }, 200));
+    const chip = (rot, ativo, fn) => h("button", { type: "button", class: "chipf", "aria-pressed": String(ativo), onclick: fn }, rot);
     box.replaceChildren(
       h("div", { class: "card-head" }, h("div", {}, h("h2", {}, "Validades"),
         h("p", {}, `Validade mais curta de cada produto e as unidades dela · estoque de ${val.data || "hoje"} · toque no produto para ver os lotes e quem compra`))),
@@ -54,7 +61,7 @@
         h("div", { class: "val-tools" }, [[0, "Qualquer prazo"], [90, "Vence em até 90 dias"], [180, "Até 180 dias"]].map(([d, r]) => chip(r, V.prazo === d, () => { V.prazo = d; render(); }))),
         h("div", { class: "table-wrap" }, h("table", { class: "tbl" },
           h("thead", {}, h("tr", {}, ["Produto", "Validade mais curta", "Unidades dela", "Estoque total"].map((t, i) => h("th", { class: i ? "num" : "", style: "cursor:default" }, t)))),
-          h("tbody", {}, linhas.length ? linhas : [h("tr", {}, h("td", { colspan: "4", class: "muted" }, "Nenhum produto com esse filtro."))]))),
+          corpo)),
         h("p", { class: "note" }, "Vermelho: vence em até 90 dias · amarelo: até 180 dias. Só lotes com saldo e ainda dentro da validade.")));
   }
 

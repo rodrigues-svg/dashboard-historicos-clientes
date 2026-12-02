@@ -10,6 +10,7 @@
   /* ---------------------------------------------------------------- filtros comuns: supervisor (gerente), RCA (gerente e
      supervisor) e laboratório (todos). Valem para Meu mês, Oportunidades, Produtos e Conquistas. */
   const F = { sup: -1, rca: -1, lab: -1 };
+  const MS = { ym: null };                                          // Meu mês: mês escolhido (null = mês atual)
   function rcasFiltro() {
     const { p } = C;
     return p.rca.map((r, i) => ({ i, c: r.c, s: r.s, n: r.n.replace(/ \(carteira própria\)$/, "") })).filter((r) => F.sup < 0 || r.s === F.sup);
@@ -121,6 +122,7 @@
     const fd = fy === ano && fm === mo + 1 ? dia.fim % 100 : fy * 12 + fm - 1 > ano * 12 + mo ? ultimo : 0;
     if (!fd) return null;
     const dp = Math.min(fd, new Date(ano - 1, mo + 1, 0).getDate());
+    if (dia.ini && dia.ini > (ano - 1) * 10000 + (mo + 1) * 100 + 1) return null;   // planilha diária não cobre o ano anterior
     const idx = new Map(p.rca.map((r, i) => [r.c, i]));
     const rOk = dia.rc.map((c) => idx.has(c) && ok[idx.get(c)] === 1);
     const ymd = (y, d) => y * 10000 + (mo + 1) * 100 + d;
@@ -145,12 +147,22 @@
 
   function renderMes() {
     const { p, eng: e } = C, box = $("#mes-card"), metas = p.metas || { rca: {} }, u = p.user;
-    const ym = metas.ym != null ? metas.ym : e.ymMax, ano = Math.floor(ym / 12), mo = ym % 12;
-    const ate = p.dia && Math.floor(p.dia.fim / 100) === ano * 100 + mo + 1 ? p.dia.fim % 100 : Math.max(1, new Date().getDate() - 1);
+    const ymAtual = metas.ym != null ? metas.ym : e.ymMax;
+    if (MS.ym != null && (MS.ym > ymAtual || MS.ym < e.ymMin)) MS.ym = null;
+    const ym = MS.ym != null ? MS.ym : ymAtual, ano = Math.floor(ym / 12), mo = ym % 12, fechado = ym < ymAtual;
+    const ate = fechado ? new Date(ano, mo + 1, 0).getDate()
+      : p.dia && Math.floor(p.dia.fim / 100) === ano * 100 + mo + 1 ? p.dia.fim % 100 : Math.max(1, new Date().getDate() - 1);
+    /* meses anteriores: meta mensal da planilha anual (se for do mesmo ano); sem ela, mostra o realizado sem meta */
+    const ma = fechado && p.metasAno && p.metasAno.ano === ano ? p.metasAno : null;
+    const metaRca = (c) => !fechado ? metas.rca[String(c)] : ma && ma.rca[String(c)] ? { v: ma.rca[String(c)].m[mo] || 0, p: ma.rca[String(c)].p[mo] || 0, f: {} } : null;
+    const semMeta = fechado && !(ma && rcasFiltro().some((r) => ma.rca[String(r.c)]));
+    const meses = []; for (let y = ymAtual; y >= Math.max(e.ymMin, ymAtual - 23); y--) meses.push(y);
+    const selMes = h("label", { class: "home-lab" }, h("span", {}, "Mês"), h("select", { onchange: (ev) => { const v = +ev.target.value; MS.ym = v === ymAtual ? null : v; renderMes(); } },
+      meses.map((y) => h("option", { value: y, selected: y === ym }, `${NV.MESES[y % 12]} de ${Math.floor(y / 12)}` + (y === ymAtual ? " (atual)" : "")))));
     const du = diasUteis(ano, mo, ate);
     const lab = F.lab >= 0 ? p.forn[F.lab] : "";
     const metaDe = (m) => (lab ? (m.f || {})[lab] || 0 : m.v);
-    const rcas = rcasFiltro().map((r) => ({ ...r, m: metas.rca[String(r.c)] })).filter((r) => r.m);
+    const rcas = rcasFiltro().map((r) => ({ ...r, m: metaRca(r.c) || (semMeta ? { v: 0, p: 0, f: {} } : null) })).filter((r) => r.m);
     const alvo = F.rca >= 0 ? rcas.filter((r) => r.i === F.rca) : rcas;
     const ok = new Uint8Array(e.nRca); alvo.forEach((r) => (ok[r.i] = 1));
     // vendido no mês (venda imputada), positivação (clientes CNPJ com faturado líquido > 0) e por fornecedor
@@ -173,29 +185,32 @@
     const falta = Math.max(0, meta - venda), restam = Math.max(0, du.total - du.passados);
     const metaForn = new Map();
     alvo.forEach((r) => Object.entries(r.m.f || {}).forEach(([f, v]) => { if (!lab || f === lab) metaForn.set(f, (metaForn.get(f) || 0) + v); }));
+    if (ma && ma.labs && F.sup < 0 && F.rca < 0) Object.entries(ma.labs).forEach(([f, arr]) => { if (!lab || f === lab) metaForn.set(f, arr[mo] || 0); });
     p.forn.forEach((f) => { if ((!lab || f === lab) && !metaForn.has(f) && (porForn.get(f) || (aa && (aa.prev.get(f) || aa.cur.get(f))) || p.forn.length <= 8)) metaForn.set(f, 0); });
     const barra = (pc) => h("div", { class: "mes-bar" }, h("i", { style: `width:${Math.min(100, pc)}%` }), h("b", { style: `left:${Math.min(100, ritmo)}%` }));
     const sel = barraFiltros(renderMes);
-    const status = pct >= ritmo ? "No ritmo" : pct >= ritmo * 0.85 ? "Perto do ritmo" : "Abaixo do ritmo";
+    const status = fechado ? (pct >= 100 ? "Meta batida" : "Meta não batida") : pct >= ritmo ? "No ritmo" : pct >= ritmo * 0.85 ? "Perto do ritmo" : "Abaixo do ritmo";
     const ranking = rcas.length > 1 && F.rca < 0 ? rcas.map((r) => {
       let pr = 0; cliRca.forEach((v, k) => { if (Math.floor(k / e.nCli) === r.i && v > 0.005) pr++; });
       return { r, v: porRca[r.i], meta: metaDe(r.m), pc: metaDe(r.m) ? (porRca[r.i] / metaDe(r.m)) * 100 : 0, pos: pr };
-    }).sort((a, b) => b.pc - a.pc) : [];
+    }).sort((a, b) => b.pc - a.pc || b.v - a.v) : [];
 
-    if (!rcas.length) { box.replaceChildren(h("div", { class: "card-head" }, h("div", {}, h("h2", {}, "Meu mês"), h("p", {}, "As metas do mês ainda não chegaram para esse filtro.")), barraFiltros(renderMes)), h("div", { class: "card-body" }, blocoAno())); return; }
+    if (!rcas.length) { box.replaceChildren(h("div", { class: "card-head" }, h("div", {}, h("h2", {}, "Meu mês"), h("p", {}, (fechado ? "Sem meta desse mês" : "As metas do mês ainda não chegaram") + " para esse filtro.")), h("div", { class: "head-tools" }, selMes, barraFiltros(renderMes))), h("div", { class: "card-body" }, blocoAno())); return; }
     box.replaceChildren(
       h("div", { class: "card-head" }, h("div", {}, h("h2", {}, `${NV.MESES[mo]} de ${ano}` + (lab ? " · " + lab : "")),
-        h("p", {}, `Dados até ${String(ate).padStart(2, "0")}/${String(mo + 1).padStart(2, "0")} · ${du.passados} de ${du.total} dias úteis · faltam ${restam}`)), h("div", { class: "head-tools" }, sel)),
+        h("p", {}, fechado ? `Mês fechado · ${du.total} dias úteis` + (meta ? "" : " · sem meta registrada para este mês") : `Dados até ${String(ate).padStart(2, "0")}/${String(mo + 1).padStart(2, "0")} · ${du.passados} de ${du.total} dias úteis · faltam ${restam}`)), h("div", { class: "head-tools" }, selMes, sel)),
       h("div", { class: "card-body" },
         h("div", { class: "mes-grid" },
           h("div", { class: "kpi k-main" }, h("div", { class: "k-label" }, h("i", {}), "Vendido no mês"), h("div", { class: "k-value" }, money(venda)),
-            h("div", { class: "k-delta" }, `de ${money(meta)} de meta`)),
-          h("div", { class: "kpi" }, h("div", { class: "k-label" }, h("i", {}), "Meta atingida"), h("div", { class: "k-value" }, fmt.pct(pct)),
-            barra(pct), h("div", { class: "k-delta" }, h("span", { class: "pill " + (pct >= ritmo ? "ok" : "warn") }, status), ` ritmo esperado ${fmt.pct(ritmo)}`)),
-          h("div", { class: "kpi" }, h("div", { class: "k-label" }, h("i", {}), "Preciso vender por dia útil"), h("div", { class: "k-value" }, restam ? money(falta / restam) : "—"),
+            h("div", { class: "k-delta" }, meta ? `de ${money(meta)} de meta` : "sem meta para este mês")),
+          h("div", { class: "kpi" }, h("div", { class: "k-label" }, h("i", {}), "Meta atingida"), h("div", { class: "k-value" }, meta ? fmt.pct(pct) : "—"),
+            meta ? barra(pct) : null, h("div", { class: "k-delta" }, meta ? [h("span", { class: "pill " + (pct >= ritmo ? "ok" : "warn") }, status), fechado ? "" : ` ritmo esperado ${fmt.pct(ritmo)}`] : "sem meta para este mês")),
+          fechado ? h("div", { class: "kpi" }, h("div", { class: "k-label" }, h("i", {}), "Resultado do mês"), h("div", { class: "k-value" }, !meta ? "—" : venda >= meta ? "+" + money(venda - meta) : "−" + money(falta)),
+            h("div", { class: "k-delta" }, !meta ? "mês fechado, sem meta" : venda >= meta ? "acima da meta" : "abaixo da meta"))
+          : h("div", { class: "kpi" }, h("div", { class: "k-label" }, h("i", {}), "Preciso vender por dia útil"), h("div", { class: "k-value" }, restam ? money(falta / restam) : "—"),
             h("div", { class: "k-delta" }, `faltam ${money(falta)} em ${restam} dias úteis`)),
           h("div", { class: "kpi k-sec" }, h("div", { class: "k-label" }, h("i", {}), "Clientes positivados (CNPJ)" + (lab ? " (" + lab + ")" : "")), h("div", { class: "k-value" }, metaPos ? `${fmt.int(pos)} de ${fmt.int(metaPos)}` : fmt.int(pos)),
-            metaPos ? barra((pos / metaPos) * 100) : null, h("div", { class: "k-delta" }, !metaPos ? "a meta de positivação é geral (sem laboratório)" : metaPos > pos ? `faltam ${fmt.int(metaPos - pos)}` : "meta de positivação batida")),
+            metaPos ? barra((pos / metaPos) * 100) : null, h("div", { class: "k-delta" }, !metaPos ? (lab ? "a meta de positivação é geral (sem laboratório)" : "sem meta de positivação para este mês") : metaPos > pos ? `faltam ${fmt.int(metaPos - pos)}` : "meta de positivação batida")),
           aa ? h("div", { class: "kpi k-ant" }, h("div", { class: "k-label" }, h("i", {}), `Mesmo período de ${ano - 1} · venda (transmitido)`), h("div", { class: "k-value" }, money(aa.tp)),
             h("div", { class: "k-delta" }, h("span", { class: "est-tag" }, "Mesmos dias " + aa.tag), chip(aa.tc, aa.tp), h("span", {}, ` ${ano}: ${money(aa.tc)} vs ${aa.tagAnt}`)),
             h("div", { class: "k-delta est" }, h("span", { class: "est-tag" }, "Mês cheio " + aa.cheio), h("span", {}, money(aa.tm) + " · " + (aa.tc >= aa.tm ? "já superado em " + money(aa.tc - aa.tm) : "faltam " + money(aa.tm - aa.tc) + " para igualar"))),
@@ -211,9 +226,9 @@
           })))),
         ranking.length ? [h("h3", { class: "aval-h3" }, "Ranking da equipe (% da meta)"),
           h("div", { class: "table-wrap" }, h("table", { class: "tbl" }, h("thead", {}, h("tr", {}, ["#", "Vendedor", "Vendido", "Meta", "Atingido", "Positivação"].map((t, i) => h("th", { class: i > 1 ? "num" : "", style: "cursor:default" }, t)))),
-            h("tbody", {}, ranking.map((x, k) => h("tr", {}, h("td", {}, k + 1), h("td", { class: "wrap" }, x.r.n), h("td", { class: "num" }, money(x.v)), h("td", { class: "num" }, money(x.meta)),
-              h("td", { class: "num" }, h("div", { class: "tbar " + (x.pc >= ritmo ? "ok" : "neu") }, h("span", {}, fmt.pct(x.pc)), h("i", { style: `width:${Math.min(100, x.pc)}%` }))),
-              h("td", { class: "num" }, lab ? fmt.int(x.pos) : `${fmt.int(x.pos)} / ${fmt.int(x.r.m.p)}`))))))] : null,
+            h("tbody", {}, ranking.map((x, k) => h("tr", {}, h("td", {}, k + 1), h("td", { class: "wrap" }, x.r.n), h("td", { class: "num" }, money(x.v)), h("td", { class: "num" }, x.meta ? money(x.meta) : "—"),
+              h("td", { class: "num" }, x.meta ? h("div", { class: "tbar " + (x.pc >= ritmo ? "ok" : "neu") }, h("span", {}, fmt.pct(x.pc)), h("i", { style: `width:${Math.min(100, x.pc)}%` })) : "—"),
+              h("td", { class: "num" }, lab || !x.r.m.p ? fmt.int(x.pos) : `${fmt.int(x.pos)} / ${fmt.int(x.r.m.p)}`))))))] : null,
         blocoAno(),
         h("p", { class: "note" }, "Vendido = venda imputada no mês (base de vendas). Positivação = clientes CNPJ com faturado líquido positivo no mês (bonificado não conta). Ritmo esperado = dias úteis passados ÷ dias úteis do mês. Metas: relatórios diários de metas por RCA, por laboratório e de positivação." +
           (aa ? ` Ano anterior: planilha diária (venda = transmitido; faturado = faturamento líquido), dia 1 até o dia ${aa.fd} deste mês contra o mesmo intervalo de ${ano - 1}, dias corridos reais. "sem meta" = laboratório que não veio no relatório de metas do mês.` : ""))));
@@ -286,7 +301,7 @@
 
   NV.painel = {
     init(ctx) {
-      C = ctx; F.sup = -1; F.rca = -1; F.lab = -1; O.fam = ""; P.q = "";
+      C = ctx; F.sup = -1; F.rca = -1; F.lab = -1; MS.ym = null; O.fam = ""; P.q = "";
       const temMeta = !!(ctx.p.metas && Object.keys(ctx.p.metas.rca || {}).length) || !!(ctx.p.metasAno && ctx.p.user.tipo !== "RCA");
       $("#app-nav [data-view=mes]").hidden = !temMeta;
       return true;
